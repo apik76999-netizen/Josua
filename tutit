@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Sel Volta: Baterai & Aki</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            max-width: 850px;
+            width: 100%;
+            background: #fff;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #1a5276;
+            margin-bottom: 5px;
+        }
+        p.subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 25px;
+        }
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+        .tab-btn {
+            padding: 10px 20px;
+            border: none;
+            background-color: #e0e6ed;
+            color: #333;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .tab-btn.active {
+            background-color: #2980b9;
+            color: white;
+        }
+        .canvas-box {
+            display: flex;
+            justify-content: center;
+            background: #eef5f9;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            border: 1px solid #d0e1ec;
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        button.action-btn {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            color: white;
+        }
+        .btn-start { background-color: #27ae60; }
+        .btn-stop { background-color: #c0392b; }
+        .info-panel {
+            background: #f9fbfd;
+            border-left: 5px solid #2980b9;
+            padding: 15px;
+            border-radius: 6px;
+        }
+        .info-panel h3 { margin-top: 0; color: #1a5276; }
+        .equation {
+            font-family: monospace;
+            background: #eaecee;
+            padding: 6px 10px;
+            border-radius: 4px;
+            display: block;
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Simulasi Interaktif Sel Volta</h1>
+    <p class="subtitle">Aplikasi Kimia Elektrokimia: Baterai Kering (Sel Primer) & Aki Timbal-Asam (Sel Sekunder)</p>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="pilihMode('baterai')">1. Baterai (Zn - MnO₂)</button>
+        <button class="tab-btn" onclick="pilihMode('aki')">2. Aki (Pb - PbO₂)</button>
+    </div>
+
+    <div class="canvas-box">
+        <canvas id="voltaCanvas" width="600" height="320"></canvas>
+    </div>
+
+    <div class="controls">
+        <button class="action-btn btn-start" onclick="mulaiSimulasi()">▶ Nyalakan Rangkaian</button>
+        <button class="action-btn btn-stop" onclick="hentikanSimulasi()">⏹ Hentikan</button>
+    </div>
+
+    <div class="info-panel" id="infoPanel">
+        <!-- Konten diisi otomatis oleh JavaScript -->
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('voltaCanvas');
+    const ctx = canvas.getContext('2d');
+    let mode = 'baterai';
+    let berjalan = false;
+    let posisiElektron = 0;
+    let animasiId;
+
+    const dataSel = {
+        baterai: {
+            judul: "Baterai Kering (Sel Leclanché - Sel Primer)",
+            tegangan: "1.50 Volt",
+            anoda: "Seng (Zn) → Zn²⁺ + 2e⁻ (Oksidasi)",
+            katoda: "2MnO₂ + 2NH₄⁺ + 2e⁻ → Mn₂O₃ + 2NH₃ + H₂O (Reduksi)",
+            elektrolit: "Pasta NH₄Cl dan ZnCl₂",
+            keterangan: "Sel primer tidak dapat diisi ulang karena reaksi kimianya bersifat searah (irreversible).",
+            labelAnoda: "Anoda (-): Zn",
+            labelKatoda: "Katoda (+): C / MnO₂",
+            warnaLarutan: "#d5dbdb"
+        },
+        aki: {
+            judul: "Aki Timbal-Asam (Sel Sekunder)",
+            tegangan: "2.00 Volt (per sel) / 12 Volt (6 sel)",
+            anoda: "Pb(s) + SO₄²⁻(aq) → PbSO₄(s) + 2e⁻ (Oksidasi)",
+            katoda: "PbO₂(s) + 4H⁺(aq) + SO₄²⁻(aq) + 2e⁻ → PbSO₄(s) + 2H₂O(l) (Reduksi)",
+            elektrolit: "Larutan Asam Sulfat (H₂SO₄ 30%)",
+            keterangan: "Sel sekunder dapat diisi ulang (charging) dengan mengalirkan arus listrik dari luar untuk membalikkan endapan PbSO₄.",
+            labelAnoda: "Anoda (-): Timbal (Pb)",
+            labelKatoda: "Katoda (+): PbO₂",
+            warnaLarutan: "#aed6f1"
+        }
+    };
+
+    function pilihMode(modeBaru) {
+        mode = modeBaru;
+        document.querySelectorAll('.tab-btn').forEach((btn, idx) => {
+            btn.classList.toggle('active', (mode === 'baterai' && idx === 0) || (mode === 'aki' && idx === 1));
+        });
+        perbaruiInfo();
+        gambarRangkaian();
+    }
+
+    function perbaruiInfo() {
+        const d = dataSel[mode];
+        document.getElementById('infoPanel').innerHTML = `
+            <h3>${d.judul} — Potensial Sel: ${d.tegangan}</h3>
+            <p><strong>Elektrolit:</strong> ${d.elektrolit}</p>
+            <p><strong>Reaksi Anoda (Kutub Negatif):</strong> <span class="equation">${d.anoda}</span></p>
+            <p><strong>Reaksi Katoda (Kutub Positif):</strong> <span class="equation">${d.katoda}</span></p>
+            <p><strong>Karakteristik:</strong> ${d.keterangan}</p>
+        `;
+    }
+
+    function gambarRangkaian() {
+        const d = dataSel[mode];
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Wadah larutan / sel
+        ctx.fillStyle = d.warnaLarutan;
+        ctx.fillRect(140, 140, 320, 140);
+        ctx.strokeStyle = "#34495e";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(140, 140, 320, 140);
+
+        // Elektroda Anoda (Kiri)
+        ctx.fillStyle = "#7f8c8d";
+        ctx.fillRect(180, 100, 35, 150);
+        ctx.fillStyle = "#000";
+        ctx.font = "bold 13px Arial";
+        ctx.fillText(d.labelAnoda, 145, 298);
+
+        // Elektroda Katoda (Kanan)
+        ctx.fillStyle = mode === 'baterai' ? "#2c3e50" : "#8e44ad";
+        ctx.fillRect(385, 100, 35, 150);
+        ctx.fillStyle = "#000";
+        ctx.fillText(d.labelKatoda, 355, 298);
+
+        // Kabel penghubung atas
+        ctx.beginPath();
+        ctx.moveTo(197, 100);
+        ctx.lineTo(197, 45);
+        ctx.lineTo(402, 45);
+        ctx.lineTo(402, 100);
+        ctx.strokeStyle = "#2c3e50";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Lampu / Voltmeter di tengah atas
+        ctx.beginPath();
+        ctx.arc(300, 45, 22, 0, Math.PI * 2);
+        ctx.fillStyle = berjalan ? "#f1c40f" : "#bdc3c7";
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#000";
+        ctx.font = "bold 11px Arial";
+        ctx.fillText(berjalan ? "NYALA" : "MATI", 282, 49);
+
+        // Animasi Aliran Elektron (Anoda -> Katoda)
+        if (berjalan) {
+            for (let i = 0; i < 5; i++) {
+                let x = 197 + ((posisiElektron + i * 42) % 205);
+                if (Math.abs(x - 300) > 24) {
+                    ctx.beginPath();
+                    ctx.arc(x, 45, 5, 0, Math.PI * 2);
+                    ctx.fillStyle = "#e74c3c";
+                    ctx.fill();
+                }
+            }
+            ctx.fillStyle = "#c0392b";
+            ctx.font = "bold 12px Arial";
+            ctx.fillText("Aliran Elektron (e⁻) ➔", 240, 18);
+        }
+    }
+
+    function animasi() {
+        if (!berjalan) return;
+        posisiElektron += 1.5;
+        gambarRangkaian();
+        animasiId = requestAnimationFrame(animasi);
+    }
+
+    function mulaiSimulasi() {
+        if (!berjalan) {
+            berjalan = true;
+            animasi();
+        }
+    }
+
+    function hentikanSimulasi() {
+        berjalan = false;
+        cancelAnimationFrame(animasiId);
+        gambarRangkaian();
+    }
+
+    // Inisialisasi tampilan awal
+    perbaruiInfo();
+    gambarRangkaian();
+</script>
+
+</body>
+</html>
